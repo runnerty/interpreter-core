@@ -76,11 +76,21 @@ test('function names ending with digits (@UUIDV1...@UUIDV5)', async () => {
   assert.strictEqual(v1[14], '1');
   // Text with @ and digits that is not a function call is kept as it is:
   assert.strictEqual(await interpret('user@host1 @GV(a)'), 'user@host1 A');
-  for (const text of ['bob@uuidv4.io', 'id-@UUIDV4.json', '@UUIDV4_x', 'bob@uuid.io']) {
+  for (const text of [
+    'bob@uuidv4.io',
+    'id-@UUIDV4.json',
+    '@UUIDV4_x',
+    'bob@uuid.io',
+    'mail bob@uuidv4 today',
+    'bob@uuidv4'
+  ]) {
     assert.strictEqual(await interpret(text), text, text);
   }
   // Same output as 4.0.1 (unknown names lose their empty parentheses):
   assert.strictEqual(await interpret('@UUIDV4x()'), '@UUIDV4x');
+  assert.strictEqual(await interpret('@UUIDV4 ()'), '@UUIDV4 ');
+  // Calls inside a text:
+  assert.match(await interpret('id @UUIDV4() x'), /^id [0-9a-f-]{36} x$/);
 });
 
 test('negative numbers as arguments', async () => {

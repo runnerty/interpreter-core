@@ -1027,11 +1027,12 @@ function lex(input) {
     } else if (isIdentifier(c)) {
       let idn = c;
       while (isString(advance())) idn += c;
-      // Function names may end with digits (@UUIDV1, @UUIDV4...): only taken when they make a function name
-      // and the name ends there (text such as bob@uuidv4.io is not a function call).
+      // Function names may end with digits (@UUIDV1, @UUIDV4...). The digits are taken only for a call, that is,
+      // when they make a function name followed by "(". Any other text (bob@uuidv4.io, "mail bob@uuidv4 today")
+      // is kept as it is.
       let digits = '';
       while (isDigit(input[i + digits.length])) digits += input[i + digits.length];
-      if (digits && isFunction(idn + digits) && !isString(input[i + digits.length])) {
+      if (digits && isFunction(idn + digits) && input[i + digits.length] === '(') {
         idn += digits;
         i += digits.length;
         c = input[i];

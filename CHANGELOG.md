@@ -15,6 +15,9 @@
 
   If a plan relied on the old result (for example to join texts), use `@CONCAT` instead.
 
+- **An invalid expression rejects.** The promise was never settled (the error was thrown inside it), so a chain or process using it could stay waiting for ever. Now it rejects with the error message.
+- **A function name without parentheses is plain text.** `mail bob@uuid today` or `x @max y` threw an error inside the interpreter (and never settled). They are now kept as they are.
+
 ### Dependencies
 
 Security updates: lodash 4.18.1, moment 2.31.0, uuid 11.1.1, object-sizeof 2.7.1.

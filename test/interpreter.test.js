@@ -78,3 +78,21 @@ test('arithmetic', async () => {
     assert.strictEqual(await interpreter(expression, { four: '4' }), expected, expression);
   }
 });
+
+test('function names without parentheses are plain text', async () => {
+  for (const text of ['mail bob@uuid today', '@UUID', 'x @max y', 'bob@gmail.com']) {
+    assert.strictEqual(await interpreter(text, values), text, text);
+  }
+  assert.strictEqual(await interpreter('@CONCAT(@uuid, x)', values), '@uuidx');
+});
+
+test('an invalid expression rejects instead of never settling', async () => {
+  const withTimeout = promise =>
+    Promise.race([
+      promise,
+      new Promise((resolve, reject) => setTimeout(() => reject(new Error('never settled')), 1000))
+    ]);
+  for (const input of ['@GV(', { bad: '@GV(' }, ['ok', '@GV(']]) {
+    await assert.rejects(withTimeout(interpreter(input, { CHAIN_ID: 'C' })), /Interpreter:CHAIN: C/);
+  }
+});

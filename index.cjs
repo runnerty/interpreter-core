@@ -1136,7 +1136,8 @@ function parse(tokens) {
         args
       };
     } else {
-      throw new Error('Unexpected token after identifier: ' + token().value);
+      // A function name that is not followed by "(" is not a call: it is plain text ("mail bob@uuid today").
+      return { type: 'string', value: identifier.value };
     }
   };
 
@@ -1208,21 +1209,19 @@ async function evaluate(parseTree, values) {
     }
   };
 
-  let output;
-
+  const results = [];
   for (const node of parseTree) {
     const value = await parseNode(node);
-
-    if (value !== undefined) {
-      if (typeof value === 'string') {
-        output = (output || '') + value;
-      } else {
-        output = output === undefined ? value : output + value;
-      }
-    }
+    if (value !== undefined) results.push(value);
   }
 
-  return output;
+  // A single result keeps its type (raw output: numbers, booleans, objects...). Several results make a text:
+  // they are joined, never added ("@ADD(1,2)@ADD(3,4)" is "37", as in 3.x, not 10).
+  if (results.length === 0) return undefined;
+  if (results.length === 1) return results[0];
+  return results
+    .map(value => (typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value)))
+    .join('');
 }
 
 // Recursive Object Interpreter:

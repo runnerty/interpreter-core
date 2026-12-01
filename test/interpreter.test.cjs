@@ -139,3 +139,31 @@ test('parentheses and commas outside a function call are plain text', async () =
   assert.strictEqual(await interpret('@CONCAT(a, b, c)'), 'abc');
   assert.strictEqual(await interpret('@MAX(1, 2, 3)'), 3);
 });
+
+test('function names without parentheses are plain text', async () => {
+  for (const text of ['mail bob@uuid today', '@UUID', 'x @max y', 'bob@gmail.com']) {
+    assert.strictEqual(await interpret(text), text, text);
+  }
+});
+
+test('several results are joined as text, never added', async () => {
+  assert.strictEqual(await interpret('@ADD(1,2)@ADD(3,4)'), '37');
+  assert.strictEqual(await interpret('@EQ(1,1)@EQ(1,1)'), 'truetrue');
+  assert.strictEqual(await interpret('@ADD(1,2) units'), '3 units');
+  assert.strictEqual(await interpret('x @GV(o)', { o: { k: 1 } }), 'x {"k":1}');
+  // A single result keeps its type:
+  assert.strictEqual(await interpret('@ADD(1,2)'), 3);
+  assert.deepStrictEqual(await interpret('@GV(o)', { o: { k: 1 } }), { k: 1 });
+});
+
+test('@FOROF applies a quoted template to every item', async () => {
+  const items = { items: [{ n: 1, t: 'x' }, { n: 2, t: 'y' }] };
+  assert.deepStrictEqual(await interpret(`@FOROF(@GV(items), '{"id":"@GV(n)","t":"@GV(t)"}')`, items), [
+    { id: 1, t: 'x' },
+    { id: 2, t: 'y' }
+  ]);
+  assert.deepStrictEqual(await interpret(`@FOROF(@GV(items), 'item @GV(n), type (@GV(t))')`, items), [
+    'item 1, type (x)',
+    'item 2, type (y)'
+  ]);
+});

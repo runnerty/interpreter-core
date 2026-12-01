@@ -24,6 +24,8 @@
   | `[1,2,3]`                             | `[123]`                           | `[1,2,3]`                             |
   | `(@GV(a))` with `a = A`               | `A`                               | `(A)`                                 |
 
+- **Several results in one text are joined, never added.** Since 4.0.0 two numbers or booleans next to each other were added: `@EQ(1,1)@EQ(1,1)` gave `2`. They are now joined as text (`truetrue`), as in 3.x. An object inside a text is written as JSON instead of `[object Object]`. A single result keeps its type.
+- **A function name without parentheses is plain text.** `mail bob@uuid today` or `x @max y` threw an error; they are now kept as they are.
 - **`@UUIDV1()`, `@UUIDV3()`, `@UUIDV4()` and `@UUIDV5()` work again.** Since 4.0.0 they were returned as text. A name ending in digits is a call only when it is followed by `(`; other text (`bob@uuidv4.io`, `mail bob@uuidv4 today`) is unchanged.
 - **Negative numbers as arguments.** `@ABS(-3)`, `@ROUND(-1.5)` or `@SUBTRACT(5,-3)` returned `null`. A minus sign is part of a number only at the start of an argument; elsewhere (`a-b`, `1-5`) it is still text.
 

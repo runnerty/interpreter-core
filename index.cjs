@@ -459,8 +459,8 @@ function subtract() {
 function add() {
   let res = 0;
   for (let i = 0; i < arguments.length; i++) {
-    const arg = arguments[i];
-    res += arg;
+    // Arguments arrive as strings: convert them (otherwise "+" concatenates: @ADD(2,3) was "023").
+    res += Number(arguments[i]);
   }
   return res;
 }

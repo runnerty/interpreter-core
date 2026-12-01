@@ -53,3 +53,28 @@ test('max size (object-sizeof): bigger inputs are returned as they are', async (
   assert.strictEqual(await interpreter('@GV(a)', values, undefined, 1000), 'A');
   assert.strictEqual(await interpreter('@GV(a)', values, undefined, 1), '@GV(a)');
 });
+
+test('arithmetic', async () => {
+  const cases = {
+    '@ADD(2,3)': '5',
+    '@ADD(2.5,0.5)': '3',
+    '@ADD(-1,1)': '0',
+    '@ADD(1,2,3)': '6',
+    '@ADD(1)': '1',
+    '@ADD()': '0',
+    '@ADD(@GV(four),1)': '5',
+    '@ADD(a,1)': 'NaN',
+    '@SUBTRACT(5,3)': '2',
+    '@SUBTRACT(5,3,1)': '1',
+    '@MULTIPLY(2,3)': '6',
+    '@DIVIDE(7,2)': '3.5',
+    '@MODULUS(7,3)': '1',
+    '@POW(2,3)': '8',
+    '@MAX(2,10)': '10',
+    '@MIN(2,10)': '2',
+    '@ROUND(1.5)': '2'
+  };
+  for (const [expression, expected] of Object.entries(cases)) {
+    assert.strictEqual(await interpreter(expression, { four: '4' }), expected, expression);
+  }
+});

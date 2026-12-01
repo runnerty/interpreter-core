@@ -15,6 +15,7 @@
 
   If a plan relied on the old result (for example to join texts), use `@CONCAT` instead.
 
+- **Values can reference other values.** In `{ ENV: 'prod', FILE: '/data/@GV(ENV)/out.csv' }`, `@GV(FILE)` gave `/data//out.csv`: each value was resolved without the others. Values with references are now resolved again with the result of the previous pass until they do not change (at most 5 passes, which also ends circular references). Values without references are evaluated once, as before.
 - **An invalid expression rejects.** The promise was never settled (the error was thrown inside it), so a chain or process using it could stay waiting for ever. Now it rejects with the error message.
 - **A function name without parentheses is plain text.** `mail bob@uuid today` or `x @max y` threw an error inside the interpreter (and never settled). They are now kept as they are.
 

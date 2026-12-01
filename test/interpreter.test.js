@@ -96,3 +96,23 @@ test('an invalid expression rejects instead of never settling', async () => {
     await assert.rejects(withTimeout(interpreter(input, { CHAIN_ID: 'C' })), /Interpreter:CHAIN: C/);
   }
 });
+
+test('values that reference other values', async () => {
+  const params = () => ({
+    ENV: 'prod',
+    FILE: '/data/@GV(ENV)/out.csv',
+    LABEL: '@GV(FILE) (@GV(ENV))',
+    SELF: 'x@GV(SELF)',
+    A: '@GV(B)',
+    B: '@GV(A)'
+  });
+  assert.strictEqual(await interpreter('@GV(FILE)', params()), '/data/prod/out.csv');
+  assert.strictEqual(await interpreter('@GV(LABEL)', params()), '/data/prod/out.csv (prod)');
+  // Self and circular references end (with a limited depth):
+  assert.match(await interpreter('@GV(SELF)', params()), /^x+$/);
+  assert.strictEqual(typeof (await interpreter('@GV(A)', params())), 'string');
+  // A value with a function and no reference is evaluated once (all the references see the same one):
+  const ids = await interpreter('@GV(ID) @GV(COPY)', { ID: '@UUID()', COPY: '@GV(ID)' });
+  const [id, copy] = ids.split(' ');
+  assert.strictEqual(copy, id);
+});

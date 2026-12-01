@@ -64,3 +64,28 @@ test('arithmetic', async () => {
   }
   assert.ok(Number.isNaN(await interpret('@ADD(a,1)', {})));
 });
+
+test('function names ending with digits (@UUIDV1...@UUIDV5)', async () => {
+  assert.strictEqual(await interpret('@UUIDV5(runnerty,@GV(ns))'), '6e91a3cc-ca5f-5b17-ace0-468babda7ab8');
+  assert.strictEqual(await interpret('@UUIDV3(runnerty,@GV(ns))'), '1182ccde-a8a2-381e-8967-c718e3c7371d');
+  const v4 = await interpret('@UUIDV4()');
+  const v1 = await interpret('@UUIDV1()');
+  assert.match(v4, UUID);
+  assert.strictEqual(v4[14], '4');
+  assert.match(v1, UUID);
+  assert.strictEqual(v1[14], '1');
+  // Text with @ and digits that is not a function is kept as it is:
+  assert.strictEqual(await interpret('user@host1 @GV(a)'), 'user@host1 A');
+});
+
+test('negative numbers as arguments', async () => {
+  assert.strictEqual(await interpret('@ABS(-3)'), 3);
+  assert.strictEqual(await interpret('@ROUND(-1.6)'), -2);
+  assert.strictEqual(await interpret('@ADD(-1,1)'), 0);
+  assert.strictEqual(await interpret('@SUBTRACT(5, -3)'), 8);
+  assert.strictEqual(await interpret('@MULTIPLY(-2,3)'), -6);
+  // A minus sign outside an argument is text:
+  assert.strictEqual(await interpret('a-b'), 'a-b');
+  assert.strictEqual(await interpret('range 1-5'), 'range 1-5');
+  assert.strictEqual(await interpret('@GV(x) - 1', { x: '7' }), '7 - 1');
+});

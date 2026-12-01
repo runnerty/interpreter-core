@@ -985,6 +985,19 @@ function lex(input) {
   let c;
   let i = 0;
 
+  const lastSignificantToken = () => {
+    for (let t = tokens.length - 1; t >= 0; t--) {
+      if (tokens[t].type !== 'whitespace') return tokens[t];
+    }
+  };
+  // A minus sign is part of a number only at the start of an argument: @ABS(-3), @ADD(1, -2).
+  // Elsewhere it is text: "a-b", "1-5".
+  const isNegativeNumberStart = c => {
+    if (c !== '-' || !isDigit(input[i + 1])) return false;
+    const previous = lastSignificantToken();
+    return previous?.type === 'operator' && (previous.value === '(' || previous.value === ',');
+  };
+
   const advance = () => (c = input[++i]);
 
   const addToken = (type, value = c) => tokens.push({ type, value });
@@ -1002,7 +1015,7 @@ function lex(input) {
     } else if (isOperator(c)) {
       addToken('operator', c);
       advance();
-    } else if (isDigit(c)) {
+    } else if (isDigit(c) || isNegativeNumberStart(c)) {
       let num = c;
       while (isDigit(advance())) num += c;
       if (c === '.') {
@@ -1014,6 +1027,14 @@ function lex(input) {
     } else if (isIdentifier(c)) {
       let idn = c;
       while (isString(advance())) idn += c;
+      // Function names may end with digits (@UUIDV1, @UUIDV4...): only taken when they make a function name.
+      let digits = '';
+      while (isDigit(input[i + digits.length])) digits += input[i + digits.length];
+      if (digits && isFunction(idn + digits)) {
+        idn += digits;
+        i += digits.length;
+        c = input[i];
+      }
       if (isFunction(idn)) {
         addToken('identifier', idn);
       } else {

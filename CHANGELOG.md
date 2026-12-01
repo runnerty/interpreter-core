@@ -15,6 +15,15 @@
 
   If a plan relied on the old result (for example to join texts), use `@CONCAT` instead.
 
+- **Parentheses and commas outside a function call are kept.** Since 4.0.0 they were removed from any text, and from the values received as parameters.
+
+  | Text                                  | 4.0.1                             | 4.0.2                                 |
+  | ------------------------------------- | --------------------------------- | ------------------------------------- |
+  | `a, b`                                | `a b`                             | `a, b`                                |
+  | `SELECT a, b FROM t WHERE c IN (1,2)` | `SELECT a b FROM t WHERE c IN 12` | `SELECT a, b FROM t WHERE c IN (1,2)` |
+  | `[1,2,3]`                             | `[123]`                           | `[1,2,3]`                             |
+  | `(@GV(a))` with `a = A`               | `A`                               | `(A)`                                 |
+
 - **`@UUIDV1()`, `@UUIDV3()`, `@UUIDV4()` and `@UUIDV5()` work again.** Since 4.0.0 they were returned as text. A name ending in digits is a call only when it is followed by `(`; other text (`bob@uuidv4.io`, `mail bob@uuidv4 today`) is unchanged.
 - **Negative numbers as arguments.** `@ABS(-3)`, `@ROUND(-1.5)` or `@SUBTRACT(5,-3)` returned `null`. A minus sign is part of a number only at the start of an argument; elsewhere (`a-b`, `1-5`) it is still text.
 

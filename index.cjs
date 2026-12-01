@@ -1170,6 +1170,9 @@ async function evaluate(parseTree, values) {
   const parseNode = async node => {
     if (node.type === 'number' || node.type === 'string' || node.type === 'whitespace') {
       return node.value;
+    } else if (node.type === 'operator') {
+      // Parentheses and commas outside a function call are plain text ("a, b", "IN (1,2)").
+      return node.value;
     } else if (node.type === 'identifier') {
       const value = args.hasOwnProperty(node.value) ? args[node.value] : variables[node.value];
       if (typeof value === 'undefined') throw new Error(node.value + ' is undefined');

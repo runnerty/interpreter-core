@@ -86,9 +86,9 @@ test('function names ending with digits (@UUIDV1...@UUIDV5)', async () => {
   ]) {
     assert.strictEqual(await interpret(text), text, text);
   }
-  // Same output as 4.0.1 (unknown names lose their empty parentheses):
-  assert.strictEqual(await interpret('@UUIDV4x()'), '@UUIDV4x');
-  assert.strictEqual(await interpret('@UUIDV4 ()'), '@UUIDV4 ');
+  for (const text of ['@UUIDV4x()', '@UUIDV4 ()', '@unknown(1)']) {
+    assert.strictEqual(await interpret(text), text, text);
+  }
   // Calls inside a text:
   assert.match(await interpret('id @UUIDV4() x'), /^id [0-9a-f-]{36} x$/);
 });
@@ -103,4 +103,39 @@ test('negative numbers as arguments', async () => {
   assert.strictEqual(await interpret('a-b'), 'a-b');
   assert.strictEqual(await interpret('range 1-5'), 'range 1-5');
   assert.strictEqual(await interpret('@GV(x) - 1', { x: '7' }), '7 - 1');
+});
+
+test('parentheses and commas outside a function call are plain text', async () => {
+  const texts = [
+    'a, b',
+    'x,y',
+    'a (b) c',
+    '(a)',
+    'f(x)',
+    '[1,2,3]',
+    '{"k": 1, "j": [1,2]}',
+    'tar -czf a.tgz b,c',
+    'SELECT a, b FROM t WHERE c IN (1,2)',
+    'a,,b',
+    ',a',
+    'a,',
+    '(',
+    ')',
+    '()',
+    '(-5)'
+  ];
+  for (const text of texts) {
+    assert.strictEqual(await interpret(text), text, text);
+  }
+  // Around function calls:
+  assert.strictEqual(await interpret('(@GV(a))'), '(A)');
+  assert.strictEqual(await interpret('@GV(a), @GV(a)'), 'A, A');
+  assert.strictEqual(await interpret('@UPPER(x) (y)'), 'X (y)');
+  assert.strictEqual(await interpret('@CONCAT(a,b), c'), 'ab, c');
+  // In the values of an object and in the parameters:
+  assert.deepStrictEqual(await interpret({ sql: 'IN (1,2)', list: ['x, y'] }), { sql: 'IN (1,2)', list: ['x, y'] });
+  assert.strictEqual(await interpret('@GV(csv)', { csv: '1,2,3' }), '1,2,3');
+  // Arguments are still separated by commas:
+  assert.strictEqual(await interpret('@CONCAT(a, b, c)'), 'abc');
+  assert.strictEqual(await interpret('@MAX(1, 2, 3)'), 3);
 });

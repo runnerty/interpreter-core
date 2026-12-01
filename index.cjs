@@ -1,9 +1,9 @@
 'use strict';
 
 const sizeof = require('object-sizeof');
+const lodash = require('lodash');
 const _uuid = require('uuid');
 const crypto = require('crypto');
-const lodash = require('lodash');
 const moment = require('moment');
 const path = require('path');
 
@@ -459,8 +459,8 @@ function subtract() {
 function add() {
   let res = 0;
   for (let i = 0; i < arguments.length; i++) {
-    const arg = arguments[i];
-    res += arg;
+    // Arguments arrive as strings: convert them (otherwise "+" concatenates: @ADD(2,3) was "023").
+    res += Number(arguments[i]);
   }
   return res;
 }
@@ -985,6 +985,19 @@ function lex(input) {
   let c;
   let i = 0;
 
+  const lastSignificantToken = () => {
+    for (let t = tokens.length - 1; t >= 0; t--) {
+      if (tokens[t].type !== 'whitespace') return tokens[t];
+    }
+  };
+  // A minus sign is part of a number only at the start of an argument: @ABS(-3), @ADD(1, -2).
+  // Elsewhere it is text: "a-b", "1-5".
+  const isNegativeNumberStart = c => {
+    if (c !== '-' || !isDigit(input[i + 1])) return false;
+    const previous = lastSignificantToken();
+    return previous?.type === 'operator' && (previous.value === '(' || previous.value === ',');
+  };
+
   const advance = () => (c = input[++i]);
 
   const addToken = (type, value = c) => tokens.push({ type, value });
@@ -1002,7 +1015,7 @@ function lex(input) {
     } else if (isOperator(c)) {
       addToken('operator', c);
       advance();
-    } else if (isDigit(c)) {
+    } else if (isDigit(c) || isNegativeNumberStart(c)) {
       let num = c;
       while (isDigit(advance())) num += c;
       if (c === '.') {
@@ -1014,6 +1027,16 @@ function lex(input) {
     } else if (isIdentifier(c)) {
       let idn = c;
       while (isString(advance())) idn += c;
+      // Function names may end with digits (@UUIDV1, @UUIDV4...). The digits are taken only for a call, that is,
+      // when they make a function name followed by "(". Any other text (bob@uuidv4.io, "mail bob@uuidv4 today")
+      // is kept as it is.
+      let digits = '';
+      while (isDigit(input[i + digits.length])) digits += input[i + digits.length];
+      if (digits && isFunction(idn + digits) && input[i + digits.length] === '(') {
+        idn += digits;
+        i += digits.length;
+        c = input[i];
+      }
       if (isFunction(idn)) {
         addToken('identifier', idn);
       } else {
@@ -1113,7 +1136,8 @@ function parse(tokens) {
         args
       };
     } else {
-      throw new Error('Unexpected token after identifier: ' + token().value);
+      // A function name that is not followed by "(" is not a call: it is plain text ("mail bob@uuid today").
+      return { type: 'string', value: identifier.value };
     }
   };
 
@@ -1146,6 +1170,9 @@ async function evaluate(parseTree, values) {
 
   const parseNode = async node => {
     if (node.type === 'number' || node.type === 'string' || node.type === 'whitespace') {
+      return node.value;
+    } else if (node.type === 'operator') {
+      // Parentheses and commas outside a function call are plain text ("a, b", "IN (1,2)").
       return node.value;
     } else if (node.type === 'identifier') {
       const value = args.hasOwnProperty(node.value) ? args[node.value] : variables[node.value];
@@ -1182,26 +1209,55 @@ async function evaluate(parseTree, values) {
     }
   };
 
-  let output;
-
+  const results = [];
   for (const node of parseTree) {
     const value = await parseNode(node);
-
-    if (value !== undefined) {
-      if (typeof value === 'string') {
-        output = (output || '') + value;
-      } else {
-        output = output === undefined ? value : output + value;
-      }
-    }
+    if (value !== undefined) results.push(value);
   }
 
-  return output;
+  // A single result keeps its type (raw output: numbers, booleans, objects...). Several results make a text:
+  // they are joined, never added ("@ADD(1,2)@ADD(3,4)" is "37", as in 3.x, not 10).
+  if (results.length === 0) return undefined;
+  if (results.length === 1) return results[0];
+  return results
+    .map(value => (typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value)))
+    .join('');
+}
+
+// Values can reference other values (FILE: "/data/@GV(ENV)/out.csv"). They are resolved again with the result of
+// the previous pass until they do not change, up to this number of passes (also the maximum reference depth).
+const MAX_REFERENCE_PASSES = 5;
+const REFERENCE = /@(gv|getvalue|gvq|getvaluequoted|gvescape|getvalueescape|gvunescape|getvalueunescape)\s*\(/i;
+
+function hasReference(value) {
+  if (typeof value === 'string') return REFERENCE.test(value);
+  if (value && typeof value === 'object') return REFERENCE.test(JSON.stringify(value));
+  return false;
 }
 
 // Recursive Object Interpreter:
 class interpreter {
   static globalValues = {};
+
+  static async _resolveParams(objParams, options, globalValues) {
+    const raw = Object.assign({}, objParams);
+    delete raw.objParamsIsReplaced;
+    delete raw.objParamsReplaced;
+
+    let resolved = await interpreter.interpret(raw, {}, options, globalValues);
+    const referencing = Object.keys(raw).filter(key => hasReference(raw[key]));
+
+    for (let pass = 1; pass < MAX_REFERENCE_PASSES && referencing.length; pass++) {
+      const context = { objParamsIsReplaced: true, objParamsReplaced: resolved };
+      const next = Object.assign({}, resolved);
+      for (const key of referencing) {
+        next[key] = await interpreter.interpret(raw[key], context, options, globalValues);
+      }
+      if (lodash.isEqual(next, resolved)) break;
+      resolved = next;
+    }
+    return resolved;
+  }
 
   static async interpret(inputObject, objParams, options, globalValues) {
     let params = {};
@@ -1211,7 +1267,7 @@ class interpreter {
 
     if (objParams && Object.keys(objParams).length !== 0) {
       if (!objParams.objParamsIsReplaced) {
-        objParams.objParamsReplaced = await interpreter.interpret(objParams, {}, options, globalValues);
+        objParams.objParamsReplaced = await interpreter._resolveParams(objParams, options, globalValues);
         objParams.objParamsIsReplaced = true;
         params = objParams.objParamsReplaced;
       } else {

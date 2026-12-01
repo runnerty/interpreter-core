@@ -1,0 +1,55 @@
+'use strict';
+
+// Smoke tests of the functions that depend on third-party packages (lodash, moment, uuid, object-sizeof).
+// Expected values are the ones produced by 3.1.2: dependency updates must not change them.
+const { test } = require('node:test');
+const assert = require('node:assert');
+const interpreter = require('../index.js');
+
+const values = {
+  html: '<a href="x">&\'</a>',
+  escaped: '&lt;b&gt;&amp;&quot;',
+  ns: '6ba7b810-9dad-11d1-80b4-00c04fd430c8',
+  a: 'A'
+};
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+test('values', async () => {
+  assert.strictEqual(await interpreter('@GV(a)', values), 'A');
+  assert.deepStrictEqual(await interpreter({ x: ['@GV(a)', 'b'] }, values), { x: ['A', 'b'] });
+});
+
+test('html escape/unescape (lodash)', async () => {
+  assert.strictEqual(
+    await interpreter('@HTMLESCAPE(@GV(html))', values),
+    '&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;'
+  );
+  assert.strictEqual(await interpreter('@HTMLUNESCAPE(@GV(escaped))', values), '<b>&"');
+});
+
+test('dates (moment)', async () => {
+  assert.strictEqual(await interpreter('@DATEFORMAT(20260131,YYYYMMDD,YYYY-MM-DD)', values), '2026-01-31');
+  assert.strictEqual(await interpreter('@DATEFORMAT(20260131,YYYYMMDD,YYYY-MM-DD,en,days,1)', values), '2026-02-01');
+  assert.strictEqual(await interpreter('@DATEFORMAT(20260131,YYYYMMDD,YYYY-MM-DD,en,months,1)', values), '2026-02-28');
+  assert.strictEqual(await interpreter('@LASTDAY(20260215,YYYYMMDD,YYYY-MM-DD)', values), '2026-02-28');
+  assert.strictEqual(await interpreter('@DATEFORMAT(20260131,YYYYMMDD,MMMM,es)', values), 'enero');
+  assert.strictEqual(await interpreter('@GETDATE(YYYY)', values), String(new Date().getFullYear()));
+});
+
+test('uuid', async () => {
+  assert.strictEqual(await interpreter('@UUIDV5(runnerty,@GV(ns))', values), '6e91a3cc-ca5f-5b17-ace0-468babda7ab8');
+  assert.strictEqual(await interpreter('@UUIDV3(runnerty,@GV(ns))', values), '1182ccde-a8a2-381e-8967-c718e3c7371d');
+  assert.strictEqual(await interpreter('@UUIDVALIDATE(@GV(ns))', values), 'true');
+  assert.strictEqual(await interpreter('@UUIDVERSION(@GV(ns))', values), '1');
+  const v4 = await interpreter('@UUID()', values);
+  const v1 = await interpreter('@UUIDV1()', values);
+  assert.match(v4, UUID);
+  assert.strictEqual(v4[14], '4');
+  assert.match(v1, UUID);
+  assert.strictEqual(v1[14], '1');
+});
+
+test('max size (object-sizeof): bigger inputs are returned as they are', async () => {
+  assert.strictEqual(await interpreter('@GV(a)', values, undefined, 1000), 'A');
+  assert.strictEqual(await interpreter('@GV(a)', values, undefined, 1), '@GV(a)');
+});

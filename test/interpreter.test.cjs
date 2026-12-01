@@ -167,3 +167,21 @@ test('@FOROF applies a quoted template to every item', async () => {
     'item 2, type (y)'
   ]);
 });
+
+test('values that reference other values', async () => {
+  const params = () => ({
+    ENV: 'prod',
+    FILE: '/data/@GV(ENV)/out.csv',
+    LABEL: '@GV(FILE) [@GV(ENV)]',
+    SELF: 'x@GV(SELF)',
+    A: '@GV(B)',
+    B: '@GV(A)'
+  });
+  assert.strictEqual(await interpret('@GV(FILE)', params()), '/data/prod/out.csv');
+  assert.strictEqual(await interpret('@GV(LABEL)', params()), '/data/prod/out.csv [prod]');
+  assert.match(await interpret('@GV(SELF)', params()), /^x+$/);
+  assert.ok((await interpret('@GV(A)', params())) !== undefined);
+  const ids = await interpret('@GV(ID) @GV(COPY)', { ID: '@UUID()', COPY: '@GV(ID)' });
+  const [id, copy] = ids.split(' ');
+  assert.strictEqual(copy, id);
+});

@@ -24,6 +24,7 @@
   | `[1,2,3]`                             | `[123]`                           | `[1,2,3]`                             |
   | `(@GV(a))` with `a = A`               | `A`                               | `(A)`                                 |
 
+- **Values can reference other values.** In `{ ENV: 'prod', FILE: '/data/@GV(ENV)/out.csv' }`, `@GV(FILE)` gave `/data//out.csv`: each value was resolved without the others. Values with references are now resolved again with the result of the previous pass until they do not change (at most 5 passes, which also ends circular references). Values without references are evaluated once, as before.
 - **Several results in one text are joined, never added.** Since 4.0.0 two numbers or booleans next to each other were added: `@EQ(1,1)@EQ(1,1)` gave `2`. They are now joined as text (`truetrue`), as in 3.x. An object inside a text is written as JSON instead of `[object Object]`. A single result keeps its type.
 - **A function name without parentheses is plain text.** `mail bob@uuid today` or `x @max y` threw an error; they are now kept as they are.
 - **`@UUIDV1()`, `@UUIDV3()`, `@UUIDV4()` and `@UUIDV5()` work again.** Since 4.0.0 they were returned as text. A name ending in digits is a call only when it is followed by `(`; other text (`bob@uuidv4.io`, `mail bob@uuidv4 today`) is unchanged.

@@ -1,9 +1,9 @@
 'use strict';
 
 const sizeof = require('object-sizeof');
+const lodash = require('lodash');
 const _uuid = require('uuid');
 const crypto = require('crypto');
-const lodash = require('lodash');
 const moment = require('moment');
 const path = require('path');
 
@@ -1224,9 +1224,40 @@ async function evaluate(parseTree, values) {
     .join('');
 }
 
+// Values can reference other values (FILE: "/data/@GV(ENV)/out.csv"). They are resolved again with the result of
+// the previous pass until they do not change, up to this number of passes (also the maximum reference depth).
+const MAX_REFERENCE_PASSES = 5;
+const REFERENCE = /@(gv|getvalue|gvq|getvaluequoted|gvescape|getvalueescape|gvunescape|getvalueunescape)\s*\(/i;
+
+function hasReference(value) {
+  if (typeof value === 'string') return REFERENCE.test(value);
+  if (value && typeof value === 'object') return REFERENCE.test(JSON.stringify(value));
+  return false;
+}
+
 // Recursive Object Interpreter:
 class interpreter {
   static globalValues = {};
+
+  static async _resolveParams(objParams, options, globalValues) {
+    const raw = Object.assign({}, objParams);
+    delete raw.objParamsIsReplaced;
+    delete raw.objParamsReplaced;
+
+    let resolved = await interpreter.interpret(raw, {}, options, globalValues);
+    const referencing = Object.keys(raw).filter(key => hasReference(raw[key]));
+
+    for (let pass = 1; pass < MAX_REFERENCE_PASSES && referencing.length; pass++) {
+      const context = { objParamsIsReplaced: true, objParamsReplaced: resolved };
+      const next = Object.assign({}, resolved);
+      for (const key of referencing) {
+        next[key] = await interpreter.interpret(raw[key], context, options, globalValues);
+      }
+      if (lodash.isEqual(next, resolved)) break;
+      resolved = next;
+    }
+    return resolved;
+  }
 
   static async interpret(inputObject, objParams, options, globalValues) {
     let params = {};
@@ -1236,7 +1267,7 @@ class interpreter {
 
     if (objParams && Object.keys(objParams).length !== 0) {
       if (!objParams.objParamsIsReplaced) {
-        objParams.objParamsReplaced = await interpreter.interpret(objParams, {}, options, globalValues);
+        objParams.objParamsReplaced = await interpreter._resolveParams(objParams, options, globalValues);
         objParams.objParamsIsReplaced = true;
         params = objParams.objParamsReplaced;
       } else {
